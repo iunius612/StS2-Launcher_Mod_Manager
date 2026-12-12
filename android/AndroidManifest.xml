@@ -32,6 +32,15 @@
 
   <uses-feature android:glEsVersion="0x00030000" android:required="true" />
 
+  <!-- Issue #104: helper apps (e.g. the AI-mode inference server companion) opt in
+       by declaring an exported service with this action; the launcher binds to it
+       while the game runs so Android keeps the helper alive under memory pressure. -->
+  <queries>
+    <intent>
+      <action android:name="com.game.sts2launcher.modmanager.action.BIND_HELPER" />
+    </intent>
+  </queries>
+
   <application
     android:label="StS2 Launcher Mod"
     android:allowBackup="false"

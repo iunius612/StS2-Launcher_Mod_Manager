@@ -67,6 +67,7 @@ public class GodotApp extends GodotActivity {
 
 	private static GodotApp instance;
 	private WifiManager.MulticastLock multicastLock;
+	private HelperAppBinder helperAppBinder;
 	private String gameDir;
 	private static final String TAG = "STS2Mobile";
 	private static final String KEYSTORE_ALIAS = "sts2mobile_credentials";
@@ -163,6 +164,11 @@ public class GodotApp extends GodotActivity {
 		} catch (Exception e) {
 			Log.w(TAG, "Failed to acquire MulticastLock", e);
 		}
+
+		// Issue #104 — raise helper apps (AI-mode companion server) above other
+		// background processes while the game is in front.
+		helperAppBinder = new HelperAppBinder(this);
+		helperAppBinder.refresh();
 	}
 
 	// Reads `--es debug_force_*` intent extras from `adb shell am start` and
@@ -738,6 +744,9 @@ public class GodotApp extends GodotActivity {
 	public void onResume() {
 		super.onResume();
 		updateWindowAppearance.run();
+		if (helperAppBinder != null) {
+			helperAppBinder.refresh();
+		}
 	}
 
 	private long lastBackPressTimeMs = 0L;
@@ -796,6 +805,9 @@ public class GodotApp extends GodotActivity {
 		if (multicastLock != null && multicastLock.isHeld()) {
 			multicastLock.release();
 			Log.i(TAG, "WiFi MulticastLock released");
+		}
+		if (helperAppBinder != null) {
+			helperAppBinder.release();
 		}
 		FMOD.close();
 		super.onDestroy();
