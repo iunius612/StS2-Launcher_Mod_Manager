@@ -291,6 +291,41 @@ public static class LauncherPatches
             PatchHelper.Log($"Game startup failed: {ex.InnerException?.Message}");
             throw ex.InnerException ?? ex;
         }
+        finally
+        {
+            CompleteGameStartupSignal(game);
+        }
+    }
+
+    // Issue #102 — the game's own GameStartupWrapper completes NGame._gameStartupComplete
+    // on every path (success and failure). Our prefix replaces that wrapper, so without
+    // this the public NGame.GameStartupComplete task never finishes and any mod that
+    // awaits it (e.g. SpireAdvisor) hangs silently after its initializer: no exception,
+    // just no UI. Mirror the original contract once GameStartup has returned or thrown.
+    private static void CompleteGameStartupSignal(object game)
+    {
+        try
+        {
+            var field = game.GetType()
+                .GetField("_gameStartupComplete", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (field?.GetValue(game) is TaskCompletionSource tcs)
+            {
+                bool completed = tcs.TrySetResult();
+                PatchHelper.Log(
+                    $"[Startup] GameStartupComplete signaled (newlyCompleted={completed})"
+                );
+            }
+            else
+            {
+                PatchHelper.Log(
+                    "[Startup] NGame._gameStartupComplete not found — GameStartupComplete left untouched"
+                );
+            }
+        }
+        catch (Exception ex)
+        {
+            PatchHelper.Log($"[Startup] GameStartupComplete signal failed: {ex.Message}");
+        }
     }
 
     // Public entry point used by the Save Manager launcher button. Lists every
