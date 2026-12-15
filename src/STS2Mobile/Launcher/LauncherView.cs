@@ -24,7 +24,6 @@ public class LauncherView
     private readonly StyledLabel _statusLabel;
     private readonly Control _parent;
     private readonly StyledPanel _panel;
-    private float _panelBaseY;
 
     // Issue #38: the ctor hooks the root viewport's SizeChanged, and the root
     // viewport outlives LauncherUI (freed at the PLAY handoff). Keep the exact
@@ -74,7 +73,6 @@ public class LauncherView
         _panel.UpdateSizeFromViewport(vpSize);
         _panel.Panel.GuiInput += DismissKeyboard;
         parent.AddChild(_panel);
-        _panelBaseY = _panel.Position.Y;
 
         // Widget scale stays fixed (Window ContentScale handles physical mapping),
         // but the logical visible rect extends along the wider axis under
@@ -292,14 +290,6 @@ public class LauncherView
         var newSize = vp.GetVisibleRect().Size;
         _parent.Size = newSize;
         _panel.UpdateSizeFromViewport(newSize);
-        // Don't recapture _panelBaseY here. The virtual keyboard appearing
-        // also fires SizeChanged (viewport shrinks for the keyboard), and
-        // by the time we run, UpdateKeyboardOffset has already moved
-        // _panel.Position.Y up by the offset. Capturing now would lock the
-        // base at the offset-up position, leaving the panel stuck high
-        // after the keyboard dismisses. The panel is a FullRect-anchored
-        // CenterContainer so its natural position stays (0,0) regardless
-        // of viewport size — the initial capture is enough.
         PatchHelper.Log($"[Launcher] Viewport SizeChanged -> {newSize}; panel resized");
     }
 
@@ -372,12 +362,23 @@ public class LauncherView
             var vpSize = _parent.GetViewport()?.GetVisibleRect().Size ?? new Vector2(1920, 1080);
             var scale = vpSize.Y / windowSize.Y;
             var offset = kbHeight * scale * 0.5f;
-            _panel.Position = new Vector2(_panel.Position.X, _panelBaseY - offset);
+            SetPanelVerticalOffset(-offset);
         }
         else
         {
-            _panel.Position = new Vector2(_panel.Position.X, _panelBaseY);
+            SetPanelVerticalOffset(0);
         }
+    }
+
+    // Runs every frame, so it must not assign _panel.Position: Godot's
+    // Control.set_position rebuilds the offsets from the CURRENT size. Opening the
+    // Mod Hub makes the panel oversized for a frame (its autowrap labels are still
+    // zero-width), and that height would be baked in, leaving the launcher shifted
+    // down after the hub closes.
+    private void SetPanelVerticalOffset(float offset)
+    {
+        _panel.OffsetTop = offset;
+        _panel.OffsetBottom = offset;
     }
 
     // Loads the FMOD logo extracted by GodotApp from internal storage.
